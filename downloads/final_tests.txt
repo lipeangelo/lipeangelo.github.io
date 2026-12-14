@@ -1,0 +1,10 @@
+Test project /Users/lipeangelo/Downloads/CS499_Final_Project_Revised/grocer/Enhanced/build
+    Start 1: unit
+1/2 Test #1: unit .............................   Passed    0.04 sec
+    Start 2: console
+2/2 Test #2: console ..........................   Passed    0.12 sec
+
+100% tests passed out of 2
+
+Total Test time (real) =   0.16 sec
+PASS: 26 checks

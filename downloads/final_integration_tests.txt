@@ -1,0 +1,35 @@
+
+> app-server@0.0.0 test:integration
+> node --test tests/integration.test.js
+
+TAP version 13
+# ◇ injected env (0) from .env
+# [0mPOST /api/login [32m200[0m 298.883 ms - 261[0m
+# [0mPOST /api/register [32m201[0m 233.130 ms - 257[0m
+# [0mPOST /api/trips [33m401[0m 1.368 ms - 37[0m
+# [0mPOST /api/trips [33m403[0m 6.223 ms - 36[0m
+# [0mPOST /api/trips [33m400[0m 4.607 ms - 29[0m
+# [0mPOST /api/trips [32m201[0m 10.401 ms - 193[0m
+# [0mPOST /api/trips [33m409[0m 6.410 ms - 30[0m
+# [0mPOST /api/trips [32m201[0m 6.613 ms - 193[0m
+# [0mGET /api/trips?sort=price&pageSize=1 [32m200[0m 8.069 ms - 239[0m
+# [0mGET /api/trips?minPrice=150 [32m200[0m 8.816 ms - 240[0m
+# [0mGET /api/trips?pageSize=101 [33m400[0m 0.848 ms - 29[0m
+# [0mGET /api/trips/T01 [32m200[0m 4.444 ms - 193[0m
+# [0mPUT /api/trips/T01 [32m200[0m 14.690 ms - 193[0m
+# [0mDELETE /api/trips/T01 [32m200[0m 14.451 ms - 227[0m
+# [0mGET /api/trips/T01 [33m404[0m 4.278 ms - 28[0m
+# Subtest: database and API integration
+ok 1 - database and API integration
+  ---
+  duration_ms: 5625.826397
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6202.399794

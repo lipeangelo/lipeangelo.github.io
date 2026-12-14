@@ -1,0 +1,880 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Gaming Room source | Filipe Angelo</title><link rel="stylesheet" href="style.css"><header><h1>Filipe Angelo</h1><p>Computer Science · Software Engineering · Full-Stack Development</p></header><nav><a href="index.html">Self-assessment</a><a href="review.html">Code review</a><a href="gaming.html">Software engineering</a><a href="grocer.html">Algorithms</a><a href="travlr.html">Databases</a></nav><main><article><h2>The Gaming Room — source browser</h2><p>Original and enhanced source files. Download the archive for the complete runnable project and assets.</p><details><summary>Enhanced_The_Gaming_Room/README.md</summary><pre><code># The Gaming Room — CS 499 Software Design and Engineering Enhancement
+
+This folder contains the enhanced Java source code. The original, unmodified CS 230 source is preserved in the sibling `Original_CS230_The_Gaming_Room` directory.
+
+## Improvements
+- `GameManagementService` interface and `GameRepository` abstraction with `InMemoryGameRepository` implementation (separation of concerns and dependency injection).
+- Thread-safe lazy singleton facade (`GameService.getInstance()`), synchronized game creation, atomic identifiers, and synchronized team/player creation.
+- Centralized input validation and consistent case-insensitive, whitespace-trimmed name uniqueness.
+- Immutable identifiers and defensive, unmodifiable copies of team/player collections.
+- Dependency-free automated regression/concurrency tests.
+
+## Build and run (Mac Terminal / Java 11+)
+From this folder:
+
+```sh
+mkdir -p out
+javac -d out src/com/gamingroom/*.java
+java -cp out com.gamingroom.ProgramDriver
+java -cp out com.gamingroom.EnhancementTests
+```
+
+No external dependencies are required. To open in Eclipse, import as an existing Java project or create a Java project pointing at the `src` folder.
+
+## Limitations / future work
+This repository is in-memory and does not persist across process restarts. Service and repository abstractions allow future persistence implementations. The singleton is retained for compatibility, while dependency-injected service instances support isolated tests. Tests are a standalone Java runner rather than JUnit to avoid external dependencies.
+
+## Final review changes
+The class diagram shows the service, repository, and entity relationships. The original 18 checks and six additional concurrent checks can be run using `javac -d out src/com/gamingroom/*.java` followed by `java -cp out com.gamingroom.EnhancementTests` and `java -cp out com.gamingroom.ConcurrencyChecks`. The JUnit wrapper in test/ can be run with `mvn test` using Java 21 or newer. Maven/JUnit execution has not been verified in the current environment.
+
+IDs are unique within each entity type in a service, not globally across types or independent service instances. The singleton remains for legacy callers; a persistent repository would also need durable ID generation and atomic uniqueness enforcement.
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/pom.xml</summary><pre><code>&lt;project xmlns=&quot;http://maven.apache.org/POM/4.0.0&quot; xmlns:xsi=&quot;http://www.w3.org/2001/XMLSchema-instance&quot; xsi:schemaLocation=&quot;http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd&quot;&gt;
+  &lt;modelVersion&gt;4.0.0&lt;/modelVersion&gt;&lt;groupId&gt;com.gamingroom&lt;/groupId&gt;&lt;artifactId&gt;gaming-room&lt;/artifactId&gt;&lt;version&gt;1.0&lt;/version&gt;
+  &lt;properties&gt;&lt;maven.compiler.release&gt;21&lt;/maven.compiler.release&gt;&lt;project.build.sourceEncoding&gt;UTF-8&lt;/project.build.sourceEncoding&gt;&lt;/properties&gt;
+  &lt;dependencies&gt;&lt;dependency&gt;&lt;groupId&gt;org.junit.jupiter&lt;/groupId&gt;&lt;artifactId&gt;junit-jupiter&lt;/artifactId&gt;&lt;version&gt;5.11.4&lt;/version&gt;&lt;scope&gt;test&lt;/scope&gt;&lt;/dependency&gt;&lt;/dependencies&gt;
+  &lt;build&gt;&lt;sourceDirectory&gt;src&lt;/sourceDirectory&gt;&lt;testSourceDirectory&gt;test&lt;/testSourceDirectory&gt;&lt;plugins&gt;&lt;plugin&gt;&lt;groupId&gt;org.apache.maven.plugins&lt;/groupId&gt;&lt;artifactId&gt;maven-compiler-plugin&lt;/artifactId&gt;&lt;version&gt;3.13.0&lt;/version&gt;&lt;/plugin&gt;&lt;plugin&gt;&lt;groupId&gt;org.apache.maven.plugins&lt;/groupId&gt;&lt;artifactId&gt;maven-surefire-plugin&lt;/artifactId&gt;&lt;version&gt;3.5.2&lt;/version&gt;&lt;/plugin&gt;&lt;/plugins&gt;&lt;/build&gt;
+&lt;/project&gt;
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/src/com/gamingroom/ConcurrencyChecks.java</summary><pre><code>package com.gamingroom;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.IntConsumer;
+
+/** Checks shared creation paths using simultaneous requests. */
+public class ConcurrencyChecks {
+    private static void parallel(IntConsumer work) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(16);
+        CountDownLatch ready = new CountDownLatch(16), start = new CountDownLatch(1);
+        List&lt;Future&lt;?&gt;&gt; tasks = new ArrayList&lt;&gt;();
+        try {
+            for (int i = 0; i &lt; 16; i++) {
+                final int n = i;
+                tasks.add(pool.submit(() -&gt; { ready.countDown(); start.await(); work.accept(n); return null; }));
+            }
+            if (!ready.await(10, TimeUnit.SECONDS)) throw new AssertionError(&quot;Workers not ready&quot;);
+            start.countDown();
+            for (Future&lt;?&gt; task : tasks) task.get(10, TimeUnit.SECONDS);
+        } finally { start.countDown(); pool.shutdownNow(); }
+    }
+    private static void check(boolean ok, String label) {
+        if (!ok) throw new AssertionError(label);
+        System.out.println(&quot;PASS: &quot; + label);
+    }
+    private static boolean unique(List&lt;? extends Entity&gt; entries) {
+        return entries.stream().map(Entity::getId).distinct().count() == entries.size();
+    }
+    public static void run() throws Exception {
+        GameService service = new GameService(new InMemoryGameRepository());
+        parallel(i -&gt; service.addGame(i % 2 == 0 ? &quot; Shared &quot; : &quot;SHARED&quot;));
+        check(service.getGameCount() == 1, &quot;16 duplicate game requests produce one game&quot;);
+        Game game = service.getGame(&quot;shared&quot;);
+        parallel(i -&gt; game.addTeam(i % 2 == 0 ? &quot; Red &quot; : &quot;RED&quot;));
+        check(game.getTeams().size() == 1, &quot;16 duplicate team requests produce one team&quot;);
+        Team team = game.getTeams().get(0);
+        parallel(i -&gt; team.addPlayer(i % 2 == 0 ? &quot; Alice &quot; : &quot;ALICE&quot;));
+        check(team.getPlayers().size() == 1, &quot;16 duplicate player requests produce one player&quot;);
+        parallel(i -&gt; service.addGame(&quot;Game &quot; + i).addTeam(&quot;Team &quot; + i).addPlayer(&quot;Player &quot; + i));
+        List&lt;Game&gt; games = service.getGames();
+        List&lt;Team&gt; teams = new ArrayList&lt;&gt;(); List&lt;Player&gt; players = new ArrayList&lt;&gt;();
+        for (Game g : games) { teams.addAll(g.getTeams()); for (Team t : g.getTeams()) players.addAll(t.getPlayers()); }
+        check(games.size() == 17 &amp;&amp; unique(games), &quot;17 unique game IDs&quot;);
+        check(teams.size() == 17 &amp;&amp; unique(teams), &quot;17 unique team IDs across games&quot;);
+        check(players.size() == 17 &amp;&amp; unique(players), &quot;17 unique player IDs across teams&quot;);
+    }
+    public static void main(String[] args) throws Exception { run(); }
+}
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/src/com/gamingroom/EnhancementTests.java</summary><pre><code>package com.gamingroom;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+/** Dependency-free regression and concurrency tests; run with java com.gamingroom.EnhancementTests. */
+public final class EnhancementTests {
+    private static int checks = 0;
+    private static void check(boolean ok, String message) { checks++; if (!ok) throw new AssertionError(message); }
+    private static void rejects(Runnable task) {
+        boolean rejected = false;
+        try { task.run(); } catch (IllegalArgumentException expected) { rejected = true; }
+        check(rejected, &quot;Expected invalid input to be rejected&quot;);
+    }
+    public static void main(String[] args) throws InterruptedException {
+        GameService service = new GameService(new InMemoryGameRepository());
+        Game game = service.addGame(&quot;  Trivia  &quot;);
+        check(game.getName().equals(&quot;Trivia&quot;), &quot;trim names&quot;);
+        check(game == service.addGame(&quot;TRIVIA&quot;), &quot;case-insensitive uniqueness&quot;);
+        check(service.getGameCount() == 1, &quot;no duplicate games&quot;);
+        check(service.getGame(game.getId()) == game, &quot;lookup by id&quot;);
+        check(service.getGame(&quot; trivia &quot;) == game, &quot;lookup by name&quot;);
+        check(service.getGame(999L) == null, &quot;unknown game returns null&quot;);
+        Team team = game.addTeam(&quot;Blue&quot;);
+        check(team == game.addTeam(&quot; blue &quot;), &quot;team uniqueness&quot;);
+        Player player = team.addPlayer(&quot;Alice&quot;);
+        check(player == team.addPlayer(&quot;ALICE&quot;), &quot;player uniqueness&quot;);
+        check(game.getTeams().size() == 1 &amp;&amp; team.getPlayers().size() == 1, &quot;read-only snapshots&quot;);
+        rejects(() -&gt; service.addGame(&quot; &quot;));
+        rejects(() -&gt; service.addGame(null));
+        rejects(() -&gt; game.addTeam(&quot;&quot;));
+        rejects(() -&gt; team.addPlayer(&quot; &quot;));
+        rejects(() -&gt; service.addGame(&quot;x&quot;.repeat(101)));
+        rejects(() -&gt; new GameService(null));
+        boolean unmodifiable = false;
+        try { game.getTeams().clear(); } catch (UnsupportedOperationException expected) { unmodifiable = true; }
+        check(unmodifiable, &quot;teams list immutable to clients&quot;);
+        check(GameService.getInstance() == GameService.getInstance(), &quot;singleton preserved&quot;);
+        // Concurrent duplicate requests must yield one game and one ID.
+        GameService concurrent = new GameService(new InMemoryGameRepository());
+        int count = 20; CountDownLatch ready = new CountDownLatch(count), go = new CountDownLatch(1);
+        List&lt;Thread&gt; threads = new ArrayList&lt;&gt;();
+        for (int i=0; i&lt;count; i++) {
+            Thread thread = new Thread(() -&gt; { ready.countDown(); try { go.await(); concurrent.addGame(&quot;Same Game&quot;); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } });
+            threads.add(thread); thread.start();
+        }
+        ready.await(); go.countDown();
+        for (Thread thread:threads) thread.join();
+        check(concurrent.getGameCount() == 1, &quot;concurrent duplicate creation prevented&quot;);
+        System.out.println(&quot;PASS: &quot; + checks + &quot; checks, including concurrent creation&quot;);
+    }
+}
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/src/com/gamingroom/Entity.java</summary><pre><code>package com.gamingroom;
+/** Immutable identity shared by games, teams, and players. */
+public class Entity {
+    private final long id;
+    private final String name;
+    /** Legacy constructor retained for compatibility. */
+    public Entity() { this.id = 0; this.name = &quot;&quot;; }
+    public Entity(long id, String name) {
+        if (id &lt; 0) throw new IllegalArgumentException(&quot;ID must not be negative&quot;);
+        this.id = id; this.name = NameValidator.requireName(name);
+    }
+    public long getId() { return id; }
+    public String getName() { return name; }
+    @Override public String toString() { return &quot;Entity [id=&quot; + id + &quot;, name=&quot; + name + &quot;]&quot;; }
+}
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/src/com/gamingroom/Game.java</summary><pre><code>package com.gamingroom;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+/** A game owns its teams and receives its ID generator through the service. */
+public class Game extends Entity {
+    private final List&lt;Team&gt; teams = new ArrayList&lt;&gt;();
+    private final GameService service;
+    /** Legacy constructor retained for existing client code. */
+    public Game(long id, String name) { this(id, name, GameService.getInstance()); }
+    Game(long id, String name, GameService service) {
+        super(id, NameValidator.requireName(name));
+        if (service == null) throw new IllegalArgumentException(&quot;Service is required&quot;);
+        this.service = service;
+    }
+    public synchronized Team addTeam(String name) {
+        String cleaned = NameValidator.requireName(name);
+        for (Team team : teams) if (team.getName().equalsIgnoreCase(cleaned)) return team;
+        Team created = new Team(service.getNextTeamId(), cleaned, service);
+        teams.add(created); return created;
+    }
+    public synchronized List&lt;Team&gt; getTeams() { return Collections.unmodifiableList(new ArrayList&lt;&gt;(teams)); }
+    @Override public String toString() { return &quot;Game [id=&quot; + getId() + &quot;, name=&quot; + getName() + &quot;]&quot;; }
+}
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/src/com/gamingroom/GameManagementService.java</summary><pre><code>package com.gamingroom;
+import java.util.List;
+/** Contract for game management, independent of storage implementation. */
+public interface GameManagementService {
+    Game addGame(String name);
+    Game getGame(long id);
+    Game getGame(String name);
+    List&lt;Game&gt; getGames();
+    int getGameCount();
+}
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/src/com/gamingroom/GameRepository.java</summary><pre><code>package com.gamingroom;
+import java.util.List;
+/** Persistence boundary: alternative repository implementations can be substituted. */
+public interface GameRepository {
+    Game findByName(String name);
+    Game findById(long id);
+    Game save(Game game);
+    List&lt;Game&gt; findAll();
+}
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/src/com/gamingroom/GameService.java</summary><pre><code>package com.gamingroom;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+/** Thread-safe singleton facade with repository injection for testing/extensibility. */
+public final class GameService implements GameManagementService {
+    private final GameRepository repository;
+    private final AtomicLong nextGameId = new AtomicLong(1);
+    private final AtomicLong nextTeamId = new AtomicLong(1);
+    private final AtomicLong nextPlayerId = new AtomicLong(1);
+    private static final class Holder { private static final GameService INSTANCE = new GameService(new InMemoryGameRepository()); }
+    public static GameService getInstance() { return Holder.INSTANCE; }
+    /** Public constructor supports isolated services in tests or other applications. */
+    public GameService(GameRepository repository) {
+        if (repository == null) throw new IllegalArgumentException(&quot;Repository is required&quot;);
+        this.repository = repository;
+    }
+    @Override public synchronized Game addGame(String name) {
+        String cleaned = NameValidator.requireName(name);
+        Game existing = repository.findByName(cleaned);
+        if (existing != null) return existing;
+        Game created = new Game(nextGameId.getAndIncrement(), cleaned, this);
+        return repository.save(created);
+    }
+    @Override public Game getGame(long id) { return repository.findById(id); }
+    @Override public Game getGame(String name) { return repository.findByName(name); }
+    @Override public List&lt;Game&gt; getGames() { return repository.findAll(); }
+    /** Retained for compatibility with the original driver and singleton tester. */
+    Game getGame(int index) { return getGames().get(index); }
+    @Override public int getGameCount() { return getGames().size(); }
+    public long getNextTeamId() { return nextTeamId.getAndIncrement(); }
+    public long getNextPlayerId() { return nextPlayerId.getAndIncrement(); }
+}
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/src/com/gamingroom/InMemoryGameRepository.java</summary><pre><code>package com.gamingroom;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+/** In-memory implementation; access is synchronized for safe concurrent use. */
+public final class InMemoryGameRepository implements GameRepository {
+    private final Map&lt;String, Game&gt; byName = new LinkedHashMap&lt;&gt;();
+    private final Map&lt;Long, Game&gt; byId = new LinkedHashMap&lt;&gt;();
+    @Override public synchronized Game findByName(String name) { return byName.get(NameValidator.key(name)); }
+    @Override public synchronized Game findById(long id) { return byId.get(id); }
+    @Override public synchronized Game save(Game game) {
+        if (game == null) throw new IllegalArgumentException(&quot;Game is required&quot;);
+        String key = NameValidator.key(game.getName());
+        if (byName.containsKey(key) || byId.containsKey(game.getId())) {
+            throw new IllegalArgumentException(&quot;Duplicate game name or identifier&quot;);
+        }
+        byName.put(key, game); byId.put(game.getId(), game); return game;
+    }
+    @Override public synchronized List&lt;Game&gt; findAll() { return new ArrayList&lt;&gt;(byId.values()); }
+}
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/src/com/gamingroom/NameValidator.java</summary><pre><code>package com.gamingroom;
+import java.util.Locale;
+/** Centralized validation and normalization of user-provided names. */
+public final class NameValidator {
+    private NameValidator() { }
+    public static String requireName(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            throw new IllegalArgumentException(&quot;Name must not be null or blank&quot;);
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() &gt; 100) throw new IllegalArgumentException(&quot;Name exceeds 100 characters&quot;);
+        return trimmed;
+    }
+    public static String key(String value) {
+        return requireName(value).toLowerCase(Locale.ROOT);
+    }
+}
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/src/com/gamingroom/Player.java</summary><pre><code>package com.gamingroom;
+/** A player has an immutable identifier and validated name. */
+public class Player extends Entity {
+    public Player(long id, String name) { super(id, NameValidator.requireName(name)); }
+    @Override public String toString() { return &quot;Player [id=&quot; + getId() + &quot;, name=&quot; + getName() + &quot;]&quot;; }
+}
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/src/com/gamingroom/ProgramDriver.java</summary><pre><code>package com.gamingroom;
+
+/**
+ * Application start-up program
+ * 
+ * @author coce@snhu.edu
+ */
+public class ProgramDriver {
+
+    /**
+     * The one-and-only main() method
+     * 
+     * @param args command line arguments
+     */
+    public static void main(String[] args) {
+
+        // Obtain reference to the singleton instance
+        GameService service = GameService.getInstance();
+
+        System.out.println(&quot;\nAbout to test initializing game data...&quot;);
+
+        // Initialize with some game data
+        Game game1 = service.addGame(&quot;Game #1&quot;);
+        System.out.println(game1);
+
+        Game game2 = service.addGame(&quot;Game #2&quot;);
+        System.out.println(game2);
+
+        // Test adding teams to a game
+        Team team1 = game1.addTeam(&quot;Team #1&quot;);
+        Team team2 = game1.addTeam(&quot;Team #2&quot;);
+
+        System.out.println(&quot;\nAbout to test team data...&quot;);
+        System.out.println(team1);
+        System.out.println(team2);
+
+        // Test adding players to a team
+        Player player1 = team1.addPlayer(&quot;Player #1&quot;);
+        Player player2 = team1.addPlayer(&quot;Player #2&quot;);
+
+        System.out.println(&quot;\nAbout to test player data...&quot;);
+        System.out.println(player1);
+        System.out.println(player2);
+
+        // Use another class to prove there is only one instance
+        SingletonTester tester = new SingletonTester();
+        tester.testSingleton();
+    }
+}</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/src/com/gamingroom/SingletonTester.java</summary><pre><code>package com.gamingroom;
+
+/**
+ * A class to test a singleton&#x27;s behavior
+ * 
+ * @author coce@snhu.edu
+ */
+public class SingletonTester {
+
+	public void testSingleton() {
+		
+		System.out.println(&quot;\nAbout to test the singleton...&quot;);
+		
+		// Obtain local reference to the singleton instance
+		GameService service = GameService.getInstance();
+		
+		// a simple for loop to print the games
+		for (int i = 0; i &lt; service.getGameCount(); i++) {
+			System.out.println(service.getGame(i));
+		}
+
+	}
+	
+}
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/src/com/gamingroom/Team.java</summary><pre><code>package com.gamingroom;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+/** Team manages unique players using its injected service for identifiers. */
+public class Team extends Entity {
+    private final List&lt;Player&gt; players = new ArrayList&lt;&gt;();
+    private final GameService service;
+    public Team(long id, String name) { this(id, name, GameService.getInstance()); }
+    Team(long id, String name, GameService service) {
+        super(id, NameValidator.requireName(name));
+        if (service == null) throw new IllegalArgumentException(&quot;Service is required&quot;);
+        this.service = service;
+    }
+    public synchronized Player addPlayer(String name) {
+        String cleaned = NameValidator.requireName(name);
+        for (Player player : players) if (player.getName().equalsIgnoreCase(cleaned)) return player;
+        Player created = new Player(service.getNextPlayerId(), cleaned);
+        players.add(created); return created;
+    }
+    public synchronized List&lt;Player&gt; getPlayers() { return Collections.unmodifiableList(new ArrayList&lt;&gt;(players)); }
+    @Override public String toString() { return &quot;Team [id=&quot; + getId() + &quot;, name=&quot; + getName() + &quot;]&quot;; }
+}
+</code></pre></details>
+<details><summary>Enhanced_The_Gaming_Room/test/com/gamingroom/GameServiceTest.java</summary><pre><code>package com.gamingroom;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+class GameServiceTest {
+    @Test void regression() throws Exception { EnhancementTests.main(new String[0]); }
+    @Test void concurrentCreation() throws Exception { ConcurrencyChecks.run(); }
+    @Test void validation() {
+        GameService s = new GameService(new InMemoryGameRepository());
+        assertThrows(IllegalArgumentException.class, () -&gt; s.addGame(&quot;  &quot;));
+        assertSame(s.addGame(&quot;Chess&quot;), s.addGame(&quot; chess &quot;));
+        assertEquals(1, s.getGameCount());
+    }
+}
+</code></pre></details>
+<details><summary>Original_CS230_The_Gaming_Room/src/com/gamingroom/Entity.java</summary><pre><code>package com.gamingroom;
+
+/**
+ * Base class for entities in the game application.
+ * Stores the common id and name attributes used by games,
+ * teams, and players.
+ */
+public class Entity {
+
+    private long id;
+    private String name;
+
+    public Entity() {
+    }
+
+    public Entity(long id, String name) {
+        this.id = id;
+        this.name = name;
+    }
+
+    public long getId() {
+        return id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    @Override
+    public String toString() {
+        return &quot;Entity [id=&quot; + id + &quot;, name=&quot; + name + &quot;]&quot;;
+    }
+}</code></pre></details>
+<details><summary>Original_CS230_The_Gaming_Room/src/com/gamingroom/Game.java</summary><pre><code>package com.gamingroom;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
+/**
+ * A simple class to hold information about a game.
+ *
+ * &lt;p&gt;
+ * The Game class inherits the common id and name
+ * attributes from the Entity base class.
+ * &lt;/p&gt;
+ *
+ * @author coce@snhu.edu
+ *
+ */
+public class Game extends Entity {
+
+    private List&lt;Team&gt; teams = new ArrayList&lt;Team&gt;();
+    
+
+    /**
+     * Constructor with an identifier and name
+     */
+    public Game(long id, String name) {
+        super(id, name);
+    }
+
+    /**
+     * Adds a team to the game if a team with the same
+     * name does not already exist.
+     *
+     * @param name the name of the team
+     * @return the existing or newly created team
+     */
+    public Team addTeam(String name) {
+
+        Team team = null;
+
+        Iterator&lt;Team&gt; teamsIterator = teams.iterator();
+
+        while (teamsIterator.hasNext()) {
+            Team existingTeam = teamsIterator.next();
+
+            if (existingTeam.getName().equalsIgnoreCase(name)) {
+                team = existingTeam;
+                break;
+            }
+        }
+
+        if (team == null) {
+        	team = new Team(GameService.getInstance().getNextTeamId(), name);
+            teams.add(team);
+        }
+
+        return team;
+    }
+
+    @Override
+    public String toString() {
+        return &quot;Game [id=&quot; + getId() + &quot;, name=&quot; + getName() + &quot;]&quot;;
+    }
+}</code></pre></details>
+<details><summary>Original_CS230_The_Gaming_Room/src/com/gamingroom/GameService.java</summary><pre><code>package com.gamingroom;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
+/**
+ * A singleton service for the game engine
+ * 
+ * @author coce@snhu.edu
+ */
+public class GameService {
+
+    /**
+     * A list of the active games
+     */
+    private static List&lt;Game&gt; games = new ArrayList&lt;Game&gt;();
+
+    /*
+     * Holds the next game identifier
+     */
+    private static long nextGameId = 1;
+    private static long nextPlayerId = 1;
+    private static long nextTeamId = 1;
+
+    /*
+     * The Singleton pattern ensures that only one instance of GameService
+     * exists in memory. The constructor is private so other classes cannot
+     * directly create GameService objects. The getInstance() method provides
+     * access to the single shared instance.
+     */
+    private static GameService service = null;
+
+    /**
+     * Private constructor prevents other classes from creating
+     * additional GameService instances.
+     */
+    private GameService() {
+    }
+
+    /**
+     * Returns the single instance of GameService.
+     *
+     * @return the single GameService instance
+     */
+    public static GameService getInstance() {
+
+        if (service == null) {
+            service = new GameService();
+        }
+
+        return service;
+    }
+
+    /**
+     * Construct a new game instance.
+     * If a game with the same name already exists,
+     * return the existing game.
+     *
+     * @param name the unique name of the game
+     * @return the game instance (new or existing)
+     */
+    public Game addGame(String name) {
+
+        // A local game instance
+        Game game = null;
+
+        /*
+         * Use the Iterator pattern to examine each game
+         * and prevent duplicate game names.
+         */
+        Iterator&lt;Game&gt; gamesIterator = games.iterator();
+
+        while (gamesIterator.hasNext()) {
+
+            Game existingGame = gamesIterator.next();
+
+            if (existingGame.getName().equals(name)) {
+                game = existingGame;
+                break;
+            }
+        }
+
+        // If no game was found, create a new game.
+        if (game == null) {
+            game = new Game(nextGameId++, name);
+            games.add(game);
+        }
+
+        // Return the new or existing game.
+        return game;
+    }
+
+    /**
+     * Returns the game instance at the specified index.
+     * &lt;p&gt;
+     * Scope is package/local for testing purposes.
+     * &lt;/p&gt;
+     *
+     * @param index index position in the list to return
+     * @return requested game instance
+     */
+    Game getGame(int index) {
+        return games.get(index);
+    }
+
+    /**
+     * Returns the game instance with the specified id.
+     *
+     * @param id unique identifier of game to search for
+     * @return requested game instance
+     */
+    public Game getGame(long id) {
+
+        // A local game instance
+        Game game = null;
+
+        /*
+         * Use the Iterator pattern to search for
+         * a game with the specified id.
+         */
+        Iterator&lt;Game&gt; gamesIterator = games.iterator();
+
+        while (gamesIterator.hasNext()) {
+
+            Game existingGame = gamesIterator.next();
+
+            if (existingGame.getId() == id) {
+                game = existingGame;
+                break;
+            }
+        }
+
+        return game;
+    }
+
+    /**
+     * Returns the game instance with the specified name.
+     *
+     * @param name unique name of game to search for
+     * @return requested game instance
+     */
+    public Game getGame(String name) {
+
+        // A local game instance
+        Game game = null;
+
+        /*
+         * Use the Iterator pattern to search for
+         * a game with the specified name.
+         */
+        Iterator&lt;Game&gt; gamesIterator = games.iterator();
+
+        while (gamesIterator.hasNext()) {
+
+            Game existingGame = gamesIterator.next();
+
+            if (existingGame.getName().equals(name)) {
+                game = existingGame;
+                break;
+            }
+        }
+
+        return game;
+    }
+
+    /**
+     * Returns the number of games currently active.
+     *
+     * @return the number of games currently active
+     */
+    public int getGameCount() {
+        return games.size();
+    }
+    /**
+     * Returns the next unique player identifier.
+     *
+     * @return the next player identifier
+     */
+    public long getNextPlayerId() {
+        return nextPlayerId++;
+    }
+
+    /**
+     * Returns the next unique team identifier.
+     *
+     * @return the next team identifier
+     */
+    public long getNextTeamId() {
+        return nextTeamId++;
+    }
+}</code></pre></details>
+<details><summary>Original_CS230_The_Gaming_Room/src/com/gamingroom/Player.java</summary><pre><code>package com.gamingroom;
+
+/**
+ * A simple class to hold information about a player.
+ *
+ * &lt;p&gt;
+ * The Player class inherits the common id and name
+ * attributes and behaviors from the Entity base class.
+ * &lt;/p&gt;
+ *
+ * @author coce@snhu.edu
+ *
+ */
+public class Player extends Entity {
+
+    /*
+     * Constructor with an identifier and name
+     */
+    public Player(long id, String name) {
+        super(id, name);
+    }
+
+    @Override
+    public String toString() {
+        return &quot;Player [id=&quot; + getId() + &quot;, name=&quot; + getName() + &quot;]&quot;;
+    }
+}</code></pre></details>
+<details><summary>Original_CS230_The_Gaming_Room/src/com/gamingroom/ProgramDriver.java</summary><pre><code>package com.gamingroom;
+
+/**
+ * Application start-up program
+ * 
+ * @author coce@snhu.edu
+ */
+public class ProgramDriver {
+
+    /**
+     * The one-and-only main() method
+     * 
+     * @param args command line arguments
+     */
+    public static void main(String[] args) {
+
+        // Obtain reference to the singleton instance
+        GameService service = GameService.getInstance();
+
+        System.out.println(&quot;\nAbout to test initializing game data...&quot;);
+
+        // Initialize with some game data
+        Game game1 = service.addGame(&quot;Game #1&quot;);
+        System.out.println(game1);
+
+        Game game2 = service.addGame(&quot;Game #2&quot;);
+        System.out.println(game2);
+
+        // Test adding teams to a game
+        Team team1 = game1.addTeam(&quot;Team #1&quot;);
+        Team team2 = game1.addTeam(&quot;Team #2&quot;);
+
+        System.out.println(&quot;\nAbout to test team data...&quot;);
+        System.out.println(team1);
+        System.out.println(team2);
+
+        // Test adding players to a team
+        Player player1 = team1.addPlayer(&quot;Player #1&quot;);
+        Player player2 = team1.addPlayer(&quot;Player #2&quot;);
+
+        System.out.println(&quot;\nAbout to test player data...&quot;);
+        System.out.println(player1);
+        System.out.println(player2);
+
+        // Use another class to prove there is only one instance
+        SingletonTester tester = new SingletonTester();
+        tester.testSingleton();
+    }
+}</code></pre></details>
+<details><summary>Original_CS230_The_Gaming_Room/src/com/gamingroom/SingletonTester.java</summary><pre><code>package com.gamingroom;
+
+/**
+ * A class to test a singleton&#x27;s behavior
+ * 
+ * @author coce@snhu.edu
+ */
+public class SingletonTester {
+
+	public void testSingleton() {
+		
+		System.out.println(&quot;\nAbout to test the singleton...&quot;);
+		
+		// Obtain local reference to the singleton instance
+		GameService service = GameService.getInstance();
+		
+		// a simple for loop to print the games
+		for (int i = 0; i &lt; service.getGameCount(); i++) {
+			System.out.println(service.getGame(i));
+		}
+
+	}
+	
+}
+</code></pre></details>
+<details><summary>Original_CS230_The_Gaming_Room/src/com/gamingroom/Team.java</summary><pre><code>package com.gamingroom;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
+/**
+ * A simple class to hold information about a team.
+ *
+ * @author coce@snhu.edu
+ *
+ */
+public class Team extends Entity {
+
+    private List&lt;Player&gt; players = new ArrayList&lt;Player&gt;();
+    
+
+    /*
+     * Constructor with an identifier and name
+     */
+    public Team(long id, String name) {
+        super(id, name);
+    }
+
+    /**
+     * Adds a player to the team if a player with the same
+     * name does not already exist.
+     *
+     * @param name the name of the player
+     * @return the existing or newly created player
+     */
+    public Player addPlayer(String name) {
+
+        Player player = null;
+
+        Iterator&lt;Player&gt; playersIterator = players.iterator();
+
+        while (playersIterator.hasNext()) {
+            Player existingPlayer = playersIterator.next();
+
+            if (existingPlayer.getName().equalsIgnoreCase(name)) {
+                player = existingPlayer;
+                break;
+            }
+        }
+
+        if (player == null) {
+        	player = new Player(GameService.getInstance().getNextPlayerId(), name);
+            players.add(player);
+        }
+
+        return player;
+    }
+
+    @Override
+    public String toString() {
+        return &quot;Team [id=&quot; + getId() + &quot;, name=&quot; + getName() + &quot;]&quot;;
+    }
+}</code></pre></details>
+<details><summary>README_FIRST.md</summary><pre><code># CS 499 — Milestone Two: Software Design and Engineering
+
+- `Original_CS230_The_Gaming_Room/`: original uploaded CS 230 source files (unaltered).
+- `Enhanced_The_Gaming_Room/`: improved Java source, regression/concurrency tests, and instructions.
+- `Testing_Results.txt`: captured compile/test/driver output.
+
+The narrative is submitted as a separate Word document, per the rubric.
+</code></pre></details>
+<details><summary>Testing_Results.txt</summary><pre><code>PASS: 18 checks, including concurrent creation
+
+About to test initializing game data...
+Game [id=1, name=Game #1]
+Game [id=2, name=Game #2]
+
+About to test team data...
+Team [id=1, name=Team #1]
+Team [id=2, name=Team #2]
+
+About to test player data...
+Player [id=1, name=Player #1]
+Player [id=2, name=Player #2]
+
+About to test the singleton...
+Game [id=1, name=Game #1]
+Game [id=2, name=Game #2]
+</code></pre></details>
+<details><summary>final_tests.txt</summary><pre><code>openjdk version &quot;21.0.12.1&quot; 2026-08-18
+OpenJDK Runtime Environment (build 21.0.12.1+1-1-deb13u1-Debian)
+OpenJDK 64-Bit Server VM (build 21.0.12.1+1-1-deb13u1-Debian, mixed mode, sharing)
+PASS: 18 checks, including concurrent creation
+PASS: 16 duplicate game requests produce one game
+PASS: 16 duplicate team requests produce one team
+PASS: 16 duplicate player requests produce one player
+PASS: 17 unique game IDs
+PASS: 17 unique team IDs across games
+PASS: 17 unique player IDs across teams
+</code></pre></details>
+</article></main><footer>CS 499 Computer Science Capstone · Southern New Hampshire University</footer></html>

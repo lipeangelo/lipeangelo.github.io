@@ -1,0 +1,689 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Corner Grocer source | Filipe Angelo</title><link rel="stylesheet" href="style.css"><header><h1>Filipe Angelo</h1><p>Computer Science · Software Engineering · Full-Stack Development</p></header><nav><a href="index.html">Self-assessment</a><a href="review.html">Code review</a><a href="gaming.html">Software engineering</a><a href="grocer.html">Algorithms</a><a href="travlr.html">Databases</a></nav><main><article><h2>Corner Grocer — source browser</h2><p>Original and enhanced source files. Download the archive for the complete runnable project and assets.</p><details><summary>Enhanced/CMakeLists.txt</summary><pre><code>cmake_minimum_required(VERSION 3.16)
+project(CornerGrocerEnhanced LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+add_executable(Project_3 main.cpp)
+add_executable(grocer_tests tests.cpp)
+add_executable(grocer_benchmark benchmark.cpp)
+enable_testing()
+add_test(NAME unit COMMAND grocer_tests)
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME console COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/console_tests.py $&lt;TARGET_FILE:Project_3&gt;)
+endif()
+
+add_executable(grocer_final_benchmark final_benchmark.cpp)
+</code></pre></details>
+<details><summary>Enhanced/CS210_Project_Three_Input_File.txt</summary><pre><code>Spinach
+Radishes
+Broccoli
+Peas
+Cranberries
+Broccoli
+Potatoes
+Cucumbers
+Radishes
+Cranberries
+Peaches
+Zucchini
+Potatoes
+Cranberries
+Cantaloupe
+Beets
+Cauliflower
+Cranberries
+Peas
+Zucchini
+Peas
+Onions
+Potatoes
+Cauliflower
+Spinach
+Radishes
+Onions
+Zucchini
+Cranberries
+Peaches
+Yams
+Zucchini
+Apples
+Cucumbers
+Broccoli
+Cranberries
+Beets
+Peas
+Cauliflower
+Potatoes
+Cauliflower
+Celery
+Cranberries
+Limes
+Cranberries
+Broccoli
+Spinach
+Broccoli
+Garlic
+Cauliflower
+Pumpkins
+Celery
+Peas
+Potatoes
+Yams
+Zucchini
+Cranberries
+Cantaloupe
+Zucchini
+Pumpkins
+Cauliflower
+Yams
+Pears
+Peaches
+Apples
+Zucchini
+Cranberries
+Zucchini
+Garlic
+Broccoli
+Garlic
+Onions
+Spinach
+Cucumbers
+Cucumbers
+Garlic
+Spinach
+Peaches
+Cucumbers
+Broccoli
+Zucchini
+Peas
+Celery
+Cucumbers
+Celery
+Yams
+Garlic
+Cucumbers
+Peas
+Beets
+Yams
+Peas
+Apples
+Peaches
+Garlic
+Celery
+Garlic
+Cucumbers
+Garlic
+Apples
+Celery
+Zucchini
+Cucumbers
+Onions</code></pre></details>
+<details><summary>Enhanced/README.md</summary><pre><code># Corner Grocer — CS 499 Enhancement Two
+Open this folder in CLion; select a Release CMake profile for benchmarking. Set Project_3 working directory to the project folder. Original menu options 1–4 are retained; option 5 adds top-k. Default input and backup filenames are retained; optional command-line arguments override them. Names are normalized using ASCII case folding; non-ASCII case folding is not implemented.
+
+Terminal (macOS/Linux, C++20 compiler and CMake &gt;=3.16):
+```
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/Project_3
+./build/grocer_benchmark
+```
+Python 3 is optional for console tests; install it to run both CTest targets. On Mac, CLion&#x27;s bundled CMake can be used if cmake is not on PATH. The original project requires CMake 4.1; the enhanced project lowers the minimum because it needs no 4.1-specific features.
+
+## Algorithm analysis
+For n records and u distinct normalized names, tree construction is O(n log u), hash construction expected O(n) and worst-case O(nu), ignoring string length. Lookup is O(log u) versus expected O(1), worst-case O(u). Tree traversal is O(u); hash alphabetical reporting sorts O(u log u). Both indexes store O(u) entries; tree nodes and hash buckets have different overhead. Actual memory was not measured. This implementation loads records into a vector (O(n) additional record storage) to share the counting interface with benchmarks. Alphabetical results are cached once at startup. Full sort O(u log u), partial sort O(u log k), bounded heap O(u log k) plus final O(k log k) ordering (k&gt;=2); for k=1 both selection methods are linear. Full and partial implementations copy O(u) entries; heap uses O(k) extra entries. The benchmark excludes input file I/O and includes index destruction in build timings; lookup uses pre-normalized keys; report timings include materializing rows. Seven repetitions, median microseconds, fixed seed 499, Release build, GCC 14.2 Linux. Small datasets may favor simpler algorithms. CSV contains actual measured results, not Mac measurements. Run again locally. No memory measurement or universal speedup claim.
+
+## Reliability
+Read failures prevent backup writes. A unique temporary sibling file is written and closed before POSIX rename; this protects the old backup against ordinary write failures, not guaranteed power-loss durability. The program rejects equivalent input/output paths. Intended for a trusted local working directory on macOS/Linux. No Windows portability claim. Empty valid input produces an empty backup. Histogram uses a maximum of 40 stars with exact counts. Counts are 64-bit. Top-k ties are alphabetical. Tests exercise core logic and CLI; see test_results.txt.
+
+## Final review
+The final benchmark compares four k values and uniform/skewed purchase distributions. Build the `grocer_final_benchmark` target in Release mode in CLion or CMake. Run it without arguments for timing results, and run separate processes with `memory tree` and `memory hash` for peak resident memory. RSS measures whole-process high-water memory, including input and allocator overhead; it is not an isolated container allocation measurement. The included final CSVs were measured in Linux, not macOS. Repeat on the Mac before claiming platform-specific results. Full sort takes O(u log u); partial sort takes O(u log k) comparisons and this implementation copies O(u) entries; heap selection takes O(u log k) plus O(k log k) final ordering and O(k) auxiliary entries. All methods use identical tie-breaking. Input rows are excluded from auxiliary-space comparisons.
+</code></pre></details>
+<details><summary>Enhanced/benchmark.cpp</summary><pre><code>#include &quot;tracker.hpp&quot;
+#include &lt;chrono&gt;
+#include &lt;iostream&gt;
+#include &lt;random&gt;
+using namespace grocer;
+using Clock=std::chrono::steady_clock;
+volatile Count sink=0;
+template&lt;class F&gt; double measure(F f){std::vector&lt;double&gt; times;for(int i=0;i&lt;7;++i){auto start=Clock::now();f();times.push_back(std::chrono::duration&lt;double,std::micro&gt;(Clock::now()-start).count());}std::sort(times.begin(),times.end());return times[3];}
+int main(){std::cout&lt;&lt;&quot;records,distinct,tree_build_us,hash_build_us,tree_lookup_us,hash_lookup_us,tree_report_us,hash_report_us,full_top_us,partial_top_us,heap_top_us\n&quot;;
+for(auto [n,k]:std::vector&lt;std::pair&lt;int,int&gt;&gt;{{100,20},{10000,1000},{200000,20000}}){std::mt19937 rng(499);std::vector&lt;std::string&gt; records;for(int i=0;i&lt;n;++i)records.push_back(&quot;item&quot;+std::to_string(rng()%k));auto tree=build&lt;Tree&gt;(records);auto hash=build&lt;Hash&gt;(records);Rows rows=alphabetical(hash);if(Rows(tree.begin(),tree.end())!=rows) return 1;auto a=measure([&amp;]{auto t=build&lt;Tree&gt;(records);sink=t.size();});auto b=measure([&amp;]{auto t=build&lt;Hash&gt;(records);sink=t.size();});auto c=measure([&amp;]{Count sum=0;for(const auto&amp; s:records)sum+=tree.at(s);sink=sum;});auto d=measure([&amp;]{Count sum=0;for(const auto&amp; s:records)sum+=hash.at(s);sink=sum;});auto e=measure([&amp;]{Rows r(tree.begin(),tree.end());sink=r.size();});auto f=measure([&amp;]{auto r=alphabetical(hash);sink=r.size();});auto g=measure([&amp;]{auto r=top(rows,10,Method::Full);sink=r.size();});auto h=measure([&amp;]{auto r=top(rows,10,Method::Partial);sink=r.size();});auto j=measure([&amp;]{auto r=top(rows,10,Method::Heap);sink=r.size();});std::cout&lt;&lt;n&lt;&lt;&#x27;,&#x27;&lt;&lt;rows.size()&lt;&lt;&#x27;,&#x27;&lt;&lt;a&lt;&lt;&#x27;,&#x27;&lt;&lt;b&lt;&lt;&#x27;,&#x27;&lt;&lt;c&lt;&lt;&#x27;,&#x27;&lt;&lt;d&lt;&lt;&#x27;,&#x27;&lt;&lt;e&lt;&lt;&#x27;,&#x27;&lt;&lt;f&lt;&lt;&#x27;,&#x27;&lt;&lt;g&lt;&lt;&#x27;,&#x27;&lt;&lt;h&lt;&lt;&#x27;,&#x27;&lt;&lt;j&lt;&lt;&#x27;\n&#x27;;}}
+</code></pre></details>
+<details><summary>Enhanced/benchmark_results.csv</summary><pre><code>records,distinct,tree_build_us,hash_build_us,tree_lookup_us,hash_lookup_us,tree_report_us,hash_report_us,full_top_us,partial_top_us,heap_top_us
+100,20,5.498,4.777,2.044,2.244,0.27,0.741,0.751,0.762,1.161
+10000,1000,1267.21,624.944,1072.07,199.441,18.388,123.387,85.419,9.505,4.577
+200000,19997,45973.1,13761.6,38443.4,5860.99,941.662,3788.97,3435.14,144.458,24.447
+</code></pre></details>
+<details><summary>Enhanced/console_tests.py</summary><pre><code>import pathlib, subprocess, tempfile, sys
+exe=str(pathlib.Path(sys.argv[1]).resolve())
+with tempfile.TemporaryDirectory() as d:
+ p=pathlib.Path(d); src=p/&#x27;input.txt&#x27;; dst=p/&#x27;frequency.dat&#x27;; src.write_text(&#x27;Sweet Potatoes\nsweet potatoes\n Apples \n\n&#x27;)
+ def run(text, source=src, target=dst): return subprocess.run([exe,str(source),str(target)],input=text,text=True,capture_output=True,timeout=3)
+ r=run(&#x27;bad\n1\nSweet Potatoes\n5\n1\n3\n4\n&#x27;); assert r.returncode==0 and &#x27;Invalid selection&#x27; in r.stdout and &#x27;2 time(s)&#x27; in r.stdout and &#x27;sweet potatoes: 2&#x27; in r.stdout
+ assert run(&#x27;2\n&#x27;).returncode==0
+ assert run(&#x27;1\n&#x27;).returncode==0
+ old=dst.read_bytes(); assert run(&#x27;&#x27;,p/&#x27;missing&#x27;).returncode!=0 and dst.read_bytes()==old
+ assert run(&#x27;&#x27;,src,src).returncode!=0 and src.read_text().startswith(&#x27;Sweet Potatoes&#x27;)
+ print(&#x27;PASS: 5 console scenarios&#x27;)
+</code></pre></details>
+<details><summary>Enhanced/final_benchmark.cpp</summary><pre><code>#include &quot;tracker.hpp&quot;
+#include &lt;chrono&gt;
+#include &lt;iostream&gt;
+#include &lt;random&gt;
+#include &lt;sys/resource.h&gt;
+using namespace grocer;
+using Clock=std::chrono::steady_clock;
+volatile Count resultSize=0;
+std::vector&lt;std::string&gt; records(int n, int u, bool skewed) {
+    std::mt19937 rng(499); std::vector&lt;std::string&gt; data; data.reserve(n);
+    for(int i=0;i&lt;n;++i) { auto key=rng()%u; if(skewed &amp;&amp; rng()%10&lt;8) key=rng()%std::max(1,u/10); data.push_back(&quot;item&quot;+std::to_string(key)); }
+    return data;
+}
+long peakBytes() { struct rusage r{}; if(getrusage(RUSAGE_SELF,&amp;r)) throw std::runtime_error(&quot;getrusage failed&quot;);
+#ifdef __APPLE__
+    return r.ru_maxrss;
+#else
+    return r.ru_maxrss*1024L;
+#endif
+}
+template&lt;class F&gt; double median(F f) { std::vector&lt;double&gt; times; for(int i=0;i&lt;7;++i){auto start=Clock::now(); f();times.push_back(std::chrono::duration&lt;double,std::micro&gt;(Clock::now()-start).count());}std::sort(times.begin(),times.end());return times[3]; }
+int main(int argc,char** argv){
+    if(argc==3 &amp;&amp; std::string(argv[1])==&quot;memory&quot;) {
+        auto data=records(200000,20000,false); auto baseline=peakBytes();
+        std::string mode=argv[2];
+        if(mode==&quot;tree&quot;){auto index=build&lt;Tree&gt;(data);resultSize=index.size();std::cout&lt;&lt;mode&lt;&lt;&#x27;,&#x27;&lt;&lt;resultSize&lt;&lt;&#x27;,&#x27;&lt;&lt;baseline&lt;&lt;&#x27;,&#x27;&lt;&lt;peakBytes()&lt;&lt;&#x27;\n&#x27;;}
+        else if(mode==&quot;hash&quot;){auto index=build&lt;Hash&gt;(data);resultSize=index.size();std::cout&lt;&lt;mode&lt;&lt;&#x27;,&#x27;&lt;&lt;resultSize&lt;&lt;&#x27;,&#x27;&lt;&lt;baseline&lt;&lt;&#x27;,&#x27;&lt;&lt;peakBytes()&lt;&lt;&#x27;\n&#x27;;}
+        else return 2; return 0;
+    }
+    std::cout&lt;&lt;&quot;distribution,records,distinct,k,full_us,partial_us,heap_us\n&quot;;
+    for(bool skewed:{false,true}) for(int n:{10000,200000}) {
+        auto data=records(n,n/10,skewed);auto rows=alphabetical(build&lt;Hash&gt;(data));
+        for(std::size_t k:{5,10,50,100}) {
+            auto expected=top(rows,k,Method::Full);
+            if(expected!=top(rows,k,Method::Partial)||expected!=top(rows,k,Method::Heap))return 1;
+            auto f=median([&amp;]{resultSize=top(rows,k,Method::Full).size();});
+            auto p=median([&amp;]{resultSize=top(rows,k,Method::Partial).size();});
+            auto h=median([&amp;]{resultSize=top(rows,k,Method::Heap).size();});
+            std::cout&lt;&lt;(skewed?&quot;skewed&quot;:&quot;uniform&quot;)&lt;&lt;&#x27;,&#x27;&lt;&lt;n&lt;&lt;&#x27;,&#x27;&lt;&lt;rows.size()&lt;&lt;&#x27;,&#x27;&lt;&lt;k&lt;&lt;&#x27;,&#x27;&lt;&lt;f&lt;&lt;&#x27;,&#x27;&lt;&lt;p&lt;&lt;&#x27;,&#x27;&lt;&lt;h&lt;&lt;&#x27;\n&#x27;;
+        }
+    }
+}
+</code></pre></details>
+<details><summary>Enhanced/final_memory.csv</summary><pre><code>index,distinct,baseline_peak_rss_bytes,final_peak_rss_bytes
+tree,19997,7995392,9568256
+tree,19997,7995392,9568256
+tree,19997,7995392,9568256
+hash,19997,7995392,9437184
+hash,19997,7995392,9437184
+hash,19997,7995392,9437184
+</code></pre></details>
+<details><summary>Enhanced/final_tests.txt</summary><pre><code>Internal ctest changing into directory: /tmp/cs499grocer
+Test project /tmp/cs499grocer
+    Start 1: unit
+1/2 Test #1: unit .............................   Passed    0.03 sec
+    Start 2: console
+2/2 Test #2: console ..........................   Passed    1.20 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   1.23 sec
+</code></pre></details>
+<details><summary>Enhanced/final_topk.csv</summary><pre><code>distribution,records,distinct,k,full_us,partial_us,heap_us
+uniform,10000,1000,5,156.016,7.984,3.368
+uniform,10000,1000,10,123.269,9.626,5.103
+uniform,10000,1000,50,185.766,24.63,23.064
+uniform,10000,1000,100,129.721,41.024,48.785
+uniform,200000,19997,5,4705.49,130.963,23.877
+uniform,200000,19997,10,5716.14,128.867,27.743
+uniform,200000,19997,50,5070.47,167.215,65.24
+uniform,200000,19997,100,4973.49,211.316,121.875
+skewed,10000,889,5,140.936,8.415,2.591
+skewed,10000,889,10,110.386,8.708,3.977
+skewed,10000,889,50,106.35,19.809,21.056
+skewed,10000,889,100,107.984,35.05,38.031
+skewed,200000,17488,5,3922.48,109.258,19.988
+skewed,200000,17488,10,3930.42,121.902,23.182
+skewed,200000,17488,50,4075.7,156.239,62.141
+skewed,200000,17488,100,4092.34,198.438,124.97
+</code></pre></details>
+<details><summary>Enhanced/main.cpp</summary><pre><code>#include &quot;tracker.hpp&quot;
+#include &lt;iostream&gt;
+#include &lt;charconv&gt;
+using namespace grocer;
+static bool number(const std::string&amp; s,std::size_t&amp; value){auto t=normalize(s);auto [p,e]=std::from_chars(t.data(),t.data()+t.size(),value);return e==std::errc{}&amp;&amp;p==t.data()+t.size();}
+int main(int argc,char** argv){
+    try {
+        if(argc&gt;3) throw std::runtime_error(&quot;Usage: Project_3 [input] [backup]&quot;);
+        std::filesystem::path input=argc&gt;1?argv[1]:&quot;CS210_Project_Three_Input_File.txt&quot;, output=argc&gt;2?argv[2]:&quot;frequency.dat&quot;;
+        if(std::filesystem::weakly_canonical(input)==std::filesystem::weakly_canonical(output) || (std::filesystem::exists(output)&amp;&amp;std::filesystem::exists(input)&amp;&amp;std::filesystem::equivalent(input,output))) throw std::runtime_error(&quot;Input and backup must differ&quot;);
+        const auto index=build&lt;Hash&gt;(load(input));const auto rows=alphabetical(index);backup(output,rows);
+        std::string line;
+        while(true){
+            std::cout&lt;&lt;&quot;\nCorner Grocer\n1. Search\n2. All frequencies\n3. Histogram\n4. Exit\n5. Top items\nSelect: &quot;;
+            if(!std::getline(std::cin,line)) break;
+            std::size_t choice=0;if(!number(line,choice)||choice&lt;1||choice&gt;5){std::cout&lt;&lt;&quot;Invalid selection.\n&quot;;continue;}
+            if(choice==4)break;
+            if(choice==1){std::cout&lt;&lt;&quot;Item name: &quot;;if(!std::getline(std::cin,line))break;if(normalize(line).empty()){std::cout&lt;&lt;&quot;Enter a nonblank name.\n&quot;;continue;}std::cout&lt;&lt;line&lt;&lt;&quot; was purchased &quot;&lt;&lt;lookup(index,line)&lt;&lt;&quot; time(s).\n&quot;;}
+            if(choice==2)for(const auto&amp; [name,count]:rows)std::cout&lt;&lt;name&lt;&lt;&quot;: &quot;&lt;&lt;count&lt;&lt;&#x27;\n&#x27;;
+            if(choice==3){Count maximum=0;for(const auto&amp; e:rows)maximum=std::max(maximum,e.second);std::cout&lt;&lt;&quot;Scaled histogram (maximum 40 stars; exact counts shown)\n&quot;;for(const auto&amp; [name,count]:rows)std::cout&lt;&lt;name&lt;&lt;&quot; &quot;&lt;&lt;std::string(bar(count,maximum),&#x27;*&#x27;)&lt;&lt;&quot; (&quot;&lt;&lt;count&lt;&lt;&quot;)\n&quot;;}
+            if(choice==5){std::cout&lt;&lt;&quot;How many items? &quot;;if(!std::getline(std::cin,line))break;std::size_t k=0;if(!number(line,k)||!k){std::cout&lt;&lt;&quot;Enter a positive integer.\n&quot;;continue;}for(const auto&amp; [name,count]:top(rows,k,Method::Heap))std::cout&lt;&lt;name&lt;&lt;&quot;: &quot;&lt;&lt;count&lt;&lt;&#x27;\n&#x27;;}
+        }
+        std::cout&lt;&lt;&quot;Goodbye!\n&quot;;return 0;
+    }catch(const std::exception&amp; e){std::cerr&lt;&lt;&quot;Error: &quot;&lt;&lt;e.what()&lt;&lt;&#x27;\n&#x27;;return 1;}
+}
+</code></pre></details>
+<details><summary>Enhanced/test_results.txt</summary><pre><code>Internal ctest changing into directory: /tmp/grocer-m3-build
+UpdateCTestConfiguration  from :/tmp/grocer-m3-build/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/tmp/grocer-m3-build/DartConfiguration.tcl
+Test project /tmp/grocer-m3-build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: unit
+
+1: Test command: /tmp/grocer-m3-build/grocer_tests
+1: Working Directory: /tmp/grocer-m3-build
+1: Test timeout computed to be: 10000000
+1: PASS: 26 checks
+1/2 Test #1: unit .............................   Passed    0.02 sec
+test 2
+    Start 2: console
+
+2: Test command: /opt/pyvenv/bin/python3 &quot;/mnt/data/m3/Enhanced/console_tests.py&quot; &quot;/tmp/grocer-m3-build/Project_3&quot;
+2: Working Directory: /tmp/grocer-m3-build
+2: Test timeout computed to be: 10000000
+2: PASS: 5 console scenarios
+2/2 Test #2: console ..........................   Passed    0.78 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.81 sec
+</code></pre></details>
+<details><summary>Enhanced/tests.cpp</summary><pre><code>#include &quot;tracker.hpp&quot;
+#include &lt;iostream&gt;
+using namespace grocer;
+int main(){int checks=0;auto check=[&amp;](bool ok){if(!ok)throw std::runtime_error(&quot;Failed check &quot;+std::to_string(checks+1));++checks;};
+auto h=build&lt;Hash&gt;({&quot; Apples &quot;,&quot;apples&quot;,&quot;APPLES&quot;,&quot;&quot;,&quot;  &quot;,&quot;Sweet Potatoes&quot;,&quot;sweet potatoes&quot;,&quot;Zucchini&quot;});check(h.size()==3);check(lookup(h,&quot; APPLES &quot;)==3);check(lookup(h,&quot;Sweet Potatoes&quot;)==2);check(lookup(h,&quot;unknown&quot;)==0);check(build&lt;Hash&gt;({}).empty());auto rows=alphabetical(h);check(rows.front().first==&quot;apples&quot;);check(rows==alphabetical(build&lt;Tree&gt;({&quot; Apples &quot;,&quot;apples&quot;,&quot;APPLES&quot;,&quot;&quot;,&quot;  &quot;,&quot;Sweet Potatoes&quot;,&quot;sweet potatoes&quot;,&quot;Zucchini&quot;})));Rows ties={{&quot;b&quot;,4},{&quot;a&quot;,4},{&quot;c&quot;,2}};for(auto m:{Method::Full,Method::Partial,Method::Heap}){check(top(ties,1,m)==Rows{{&quot;a&quot;,4}});check(top(ties,99,m)==Rows{{&quot;a&quot;,4},{&quot;b&quot;,4},{&quot;c&quot;,2}});check(top(ties,0,m).empty());}check(bar(100,100)==40);check(bar(1,1000)==1);check(bar(0,0)==0);
+std::string pattern=(std::filesystem::temp_directory_path()/&quot;grocer-test-XXXXXX&quot;).string();std::vector&lt;char&gt; dir(pattern.begin(),pattern.end());dir.push_back(0);if(!mkdtemp(dir.data()))return 1;std::filesystem::path p(dir.data());try{std::ofstream(p/&quot;empty&quot;);check(load(p/&quot;empty&quot;).empty());backup(p/&quot;backup&quot;,rows);auto before=load(p/&quot;backup&quot;);try{auto bad=load(p/&quot;missing&quot;);backup(p/&quot;backup&quot;,alphabetical(build&lt;Hash&gt;(bad)));check(false);}catch(const std::runtime_error&amp;){check(load(p/&quot;backup&quot;)==before);}backup(p/&quot;backup&quot;,{});check(load(p/&quot;backup&quot;).empty());std::filesystem::remove_all(p);}catch(...){std::filesystem::remove_all(p);throw;}
+std::vector&lt;std::string&gt; large;for(int i=0;i&lt;100000;++i)large.push_back(&quot;item&quot;+std::to_string(i%1000));auto r=alphabetical(build&lt;Hash&gt;(large));check(r.size()==1000);check(r==alphabetical(build&lt;Tree&gt;(large)));check(top(r,10,Method::Heap)==top(r,10,Method::Full));check(top(r,10,Method::Partial)==top(r,10,Method::Full));std::cout&lt;&lt;&quot;PASS: &quot;&lt;&lt;checks&lt;&lt;&quot; checks\n&quot;;}
+</code></pre></details>
+<details><summary>Enhanced/tracker.hpp</summary><pre><code>#pragma once
+#include &lt;algorithm&gt;
+#include &lt;cstdint&gt;
+#include &lt;filesystem&gt;
+#include &lt;fstream&gt;
+#include &lt;map&gt;
+#include &lt;queue&gt;
+#include &lt;stdexcept&gt;
+#include &lt;string&gt;
+#include &lt;unordered_map&gt;
+#include &lt;vector&gt;
+#include &lt;limits&gt;
+#include &lt;unistd.h&gt;
+namespace grocer {
+using Count=std::uint64_t;
+using Entry=std::pair&lt;std::string,Count&gt;;
+using Rows=std::vector&lt;Entry&gt;;
+inline std::string normalize(std::string s) {
+    const auto first=s.find_first_not_of(&quot; \t\r\n\f\v&quot;);
+    if(first==std::string::npos) return {};
+    s=s.substr(first,s.find_last_not_of(&quot; \t\r\n\f\v&quot;)-first+1);
+    for(char&amp; c:s) if(c&gt;=&#x27;A&#x27; &amp;&amp; c&lt;=&#x27;Z&#x27;) c=char(c-&#x27;A&#x27;+&#x27;a&#x27;);
+    return s;
+}
+template&lt;class Index&gt; Index build(const std::vector&lt;std::string&gt;&amp; records) {
+    Index result;
+    for(const auto&amp; record:records) { auto key=normalize(record); if(!key.empty()) { auto&amp; count=result[key]; if(count==std::numeric_limits&lt;Count&gt;::max()) throw std::overflow_error(&quot;Count overflow&quot;); ++count; } }
+    return result;
+}
+using Tree=std::map&lt;std::string,Count&gt;;
+using Hash=std::unordered_map&lt;std::string,Count&gt;;
+inline std::vector&lt;std::string&gt; load(const std::filesystem::path&amp; path) {
+    std::ifstream in(path); if(!in) throw std::runtime_error(&quot;Cannot open input: &quot;+path.string());
+    std::vector&lt;std::string&gt; records; std::string line;
+    while(std::getline(in,line)) records.push_back(line);
+    if(in.bad() || !in.eof()) throw std::runtime_error(&quot;Input read failed&quot;);
+    return records;
+}
+template&lt;class Index&gt; Rows alphabetical(const Index&amp; index) { Rows rows(index.begin(),index.end()); std::sort(rows.begin(),rows.end(),[](const Entry&amp; a,const Entry&amp; b){return a.first&lt;b.first;}); return rows; }
+inline bool better(const Entry&amp; a,const Entry&amp; b) {return a.second!=b.second?a.second&gt;b.second:a.first&lt;b.first;}
+enum class Method {Full,Partial,Heap};
+inline Rows top(const Rows&amp; rows,std::size_t k,Method method) {
+    k=std::min(k,rows.size()); if(!k) return {};
+    if(method==Method::Heap) {
+        std::priority_queue&lt;Entry,Rows,decltype(&amp;better)&gt; heap(&amp;better);
+        for(const auto&amp; e:rows) {if(heap.size()&lt;k) heap.push(e); else if(better(e,heap.top())) {heap.pop();heap.push(e);} }
+        Rows result; while(!heap.empty()){result.push_back(heap.top());heap.pop();} std::sort(result.begin(),result.end(),better);return result;
+    }
+    Rows result=rows;
+    if(method==Method::Full) std::sort(result.begin(),result.end(),better);
+    else std::partial_sort(result.begin(),result.begin()+k,result.end(),better);
+    result.resize(k);return result;
+}
+inline Count lookup(const Hash&amp; index,const std::string&amp; name){auto it=index.find(normalize(name));return it==index.end()?0:it-&gt;second;}
+inline void backup(const std::filesystem::path&amp; path,const Rows&amp; rows) {
+    // Unique sibling temporary file; rename replaces the destination atomically on macOS/Linux.
+    auto pattern=path.string()+&quot;.tmp.XXXXXX&quot;; std::vector&lt;char&gt; name(pattern.begin(),pattern.end());name.push_back(&#x27;\0&#x27;);
+    int fd=mkstemp(name.data()); if(fd&lt;0) throw std::runtime_error(&quot;Cannot create backup temporary file&quot;); close(fd);
+    std::filesystem::path temp(name.data());
+    try {std::ofstream out(temp); if(!out) throw std::runtime_error(&quot;Cannot open temporary backup&quot;);for(const auto&amp; [item,count]:rows) out&lt;&lt;item&lt;&lt;&#x27; &#x27;&lt;&lt;count&lt;&lt;&#x27;\n&#x27;;out.close();if(!out) throw std::runtime_error(&quot;Backup write failed&quot;);std::filesystem::rename(temp,path);}
+    catch(...){std::error_code ec;std::filesystem::remove(temp,ec);throw;}
+}
+inline std::size_t bar(Count count,Count maximum,std::size_t width=40){if(!count||!maximum||!width)return 0;return std::max&lt;std::size_t&gt;(1,static_cast&lt;std::size_t&gt;(static_cast&lt;long double&gt;(count)/maximum*width));}
+}
+</code></pre></details>
+<details><summary>Original/CMakeLists.txt</summary><pre><code>cmake_minimum_required(VERSION 4.1)
+
+project(Project_3 VERSION 1.0
+        DESCRIPTION &quot;Corner Grocer Item Tracking Program&quot;
+        LANGUAGES CXX)
+
+# Use C++20 standard
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_executable(Project_3
+        main.cpp
+)</code></pre></details>
+<details><summary>Original/CS210_Project_Three_Input_File.txt</summary><pre><code>Spinach
+Radishes
+Broccoli
+Peas
+Cranberries
+Broccoli
+Potatoes
+Cucumbers
+Radishes
+Cranberries
+Peaches
+Zucchini
+Potatoes
+Cranberries
+Cantaloupe
+Beets
+Cauliflower
+Cranberries
+Peas
+Zucchini
+Peas
+Onions
+Potatoes
+Cauliflower
+Spinach
+Radishes
+Onions
+Zucchini
+Cranberries
+Peaches
+Yams
+Zucchini
+Apples
+Cucumbers
+Broccoli
+Cranberries
+Beets
+Peas
+Cauliflower
+Potatoes
+Cauliflower
+Celery
+Cranberries
+Limes
+Cranberries
+Broccoli
+Spinach
+Broccoli
+Garlic
+Cauliflower
+Pumpkins
+Celery
+Peas
+Potatoes
+Yams
+Zucchini
+Cranberries
+Cantaloupe
+Zucchini
+Pumpkins
+Cauliflower
+Yams
+Pears
+Peaches
+Apples
+Zucchini
+Cranberries
+Zucchini
+Garlic
+Broccoli
+Garlic
+Onions
+Spinach
+Cucumbers
+Cucumbers
+Garlic
+Spinach
+Peaches
+Cucumbers
+Broccoli
+Zucchini
+Peas
+Celery
+Cucumbers
+Celery
+Yams
+Garlic
+Cucumbers
+Peas
+Beets
+Yams
+Peas
+Apples
+Peaches
+Garlic
+Celery
+Garlic
+Cucumbers
+Garlic
+Apples
+Celery
+Zucchini
+Cucumbers
+Onions</code></pre></details>
+<details><summary>Original/main.cpp</summary><pre><code>#include &lt;iostream&gt;
+#include &lt;fstream&gt;
+#include &lt;string&gt;
+#include &lt;map&gt;
+#include &lt;iomanip&gt;
+
+using namespace std;
+
+/*
+ * ==========================================================
+ *  GroceryTracker Class
+ * ----------------------------------------------------------
+ *  Purpose:
+ *      - Reads grocery purchase data from an input file
+ *      - Stores item frequencies using std::map
+ *      - Automatically generates a backup file (frequency.dat)
+ *      - Provides reporting functionality via public methods
+ *
+ *  Design:
+ *      - Encapsulated private data members
+ *      - Clear separation of responsibilities
+ *      - Const-correct member functions
+ * ==========================================================
+ */
+class GroceryTracker {
+private:
+    map&lt;string, int&gt; itemFrequencyMap;     // Stores item name and purchase count
+    string inputFileName;                  // Input file name
+    string backupFileName = &quot;frequency.dat&quot;;  // Backup output file
+
+    /*
+     * Reads grocery items from file and populates frequency map.
+     */
+    void LoadDataFromFile() {
+        ifstream inputFile(inputFileName);
+        string currentItem;
+
+        if (!inputFile.is_open()) {
+            cerr &lt;&lt; &quot;Error: Unable to open input file.\n&quot;;
+            return;
+        }
+
+        // Increment frequency for each item read
+        while (getline(inputFile, currentItem)) {
+            itemFrequencyMap[currentItem]++;
+        }
+
+        inputFile.close();
+    }
+
+    /*
+     * Creates a backup data file containing item frequencies.
+     */
+    void CreateBackupFile() {
+        ofstream outputFile(backupFileName);
+
+        if (!outputFile.is_open()) {
+            cerr &lt;&lt; &quot;Error: Unable to create backup file.\n&quot;;
+            return;
+        }
+
+        // Write each item and its count to backup file
+        for (const auto&amp; [itemName, count] : itemFrequencyMap) {
+            outputFile &lt;&lt; itemName &lt;&lt; &quot; &quot; &lt;&lt; count &lt;&lt; endl;
+        }
+
+        outputFile.close();
+    }
+
+public:
+    /*
+     * Constructor
+     * Initializes object by loading data and generating backup file.
+     */
+    explicit GroceryTracker(const string&amp; fileName)
+        : inputFileName(fileName) {
+        LoadDataFromFile();
+        CreateBackupFile();
+    }
+
+    /*
+     * Returns frequency of specified item.
+     * If item does not exist, returns 0.
+     */
+    int GetItemFrequency(const string&amp; itemName) const {
+        auto search = itemFrequencyMap.find(itemName);
+
+        if (search != itemFrequencyMap.end()) {
+            return search-&gt;second;
+        }
+
+        return 0;
+    }
+
+    /*
+     * Prints all items and their purchase frequencies.
+     */
+    void PrintAllFrequencies() const {
+        cout &lt;&lt; &quot;\nItem Purchase Frequencies\n&quot;;
+        cout &lt;&lt; &quot;--------------------------\n&quot;;
+
+        for (const auto&amp; [itemName, count] : itemFrequencyMap) {
+            cout &lt;&lt; setw(15) &lt;&lt; left &lt;&lt; itemName
+                 &lt;&lt; count &lt;&lt; endl;
+        }
+    }
+
+    /*
+     * Prints histogram representation of purchase frequencies.
+     * Each &#x27;*&#x27; represents one purchase.
+     */
+    void PrintHistogram() const {
+        cout &lt;&lt; &quot;\nItem Frequency Histogram\n&quot;;
+        cout &lt;&lt; &quot;--------------------------\n&quot;;
+
+        for (const auto&amp; [itemName, count] : itemFrequencyMap) {
+            cout &lt;&lt; setw(15) &lt;&lt; left &lt;&lt; itemName;
+
+            for (int i = 0; i &lt; count; ++i) {
+                cout &lt;&lt; &quot;*&quot;;
+            }
+
+            cout &lt;&lt; endl;
+        }
+    }
+};
+
+/*
+ * Displays program menu options.
+ */
+void DisplayMenu() {
+    cout &lt;&lt; &quot;\n===== Corner Grocer Menu =====\n&quot;;
+    cout &lt;&lt; &quot;1. Search for item frequency\n&quot;;
+    cout &lt;&lt; &quot;2. Print all item frequencies\n&quot;;
+    cout &lt;&lt; &quot;3. Print histogram\n&quot;;
+    cout &lt;&lt; &quot;4. Exit\n&quot;;
+    cout &lt;&lt; &quot;Select an option: &quot;;
+}
+
+/*
+ * Entry point of the program.
+ */
+int main() {
+    const int MIN_MENU_OPTION = 1;
+    const int MAX_MENU_OPTION = 4;
+
+    GroceryTracker tracker(&quot;CS210_Project_Three_Input_File.txt&quot;);
+
+    int userChoice = 0;
+    string itemName;
+
+    while (userChoice != 4) {
+        DisplayMenu();
+        cin &gt;&gt; userChoice;
+
+        // Validate numeric menu selection
+        if (cin.fail() || userChoice &lt; MIN_MENU_OPTION || userChoice &gt; MAX_MENU_OPTION) {
+            cin.clear();
+            cin.ignore(1000, &#x27;\n&#x27;);
+            cout &lt;&lt; &quot;Invalid selection. Please enter a number between 1 and 4.\n&quot;;
+            continue;
+        }
+
+        switch (userChoice) {
+        case 1:
+            cout &lt;&lt; &quot;Enter item name: &quot;;
+            cin &gt;&gt; itemName;
+
+            cout &lt;&lt; itemName &lt;&lt; &quot; was purchased &quot;
+                 &lt;&lt; tracker.GetItemFrequency(itemName)
+                 &lt;&lt; &quot; time(s).\n&quot;;
+            break;
+
+        case 2:
+            tracker.PrintAllFrequencies();
+            break;
+
+        case 3:
+            tracker.PrintHistogram();
+            break;
+
+        case 4:
+            cout &lt;&lt; &quot;Exiting program. Goodbye!\n&quot;;
+            break;
+        }
+    }
+
+    return 0;
+}</code></pre></details>
+</article></main><footer>CS 499 Computer Science Capstone · Southern New Hampshire University</footer></html>

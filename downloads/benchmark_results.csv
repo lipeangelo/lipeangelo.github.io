@@ -1,0 +1,4 @@
+records,distinct,tree_build_us,hash_build_us,tree_lookup_us,hash_lookup_us,tree_report_us,hash_report_us,full_top_us,partial_top_us,heap_top_us
+100,20,9.551,7.359,6.387,3.105,0.371,1.148,0.837,0.741,1.84
+10000,1000,2141.88,676.068,1788.22,423.926,15.987,211.508,174.172,6.066,6.196
+200000,19997,83368.6,34376.2,76428.2,17799.3,763.377,6260.87,5246.98,108.743,81.046
